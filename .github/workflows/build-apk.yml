@@ -12,7 +12,6 @@ permissions:
 jobs:
   build:
     runs-on: ubuntu-latest
-
     steps:
       - uses: actions/checkout@v4
 
@@ -28,17 +27,46 @@ jobs:
       - name: Extract project
         run: unzip -o SmartScreenshotFinder-Android-CloudBuild.zip -d project
 
-      - name: Fix Java and Kotlin compatibility
+      - name: Fix Kotlin source and Java compatibility
         run: |
           python3 - <<'PY'
           from pathlib import Path
 
-          p = Path("project/SmartScreenshotFinder/app/build.gradle.kts")
+          root = Path("project/SmartScreenshotFinder")
+          p = root / "app/src/main/java/com/pankaj/screenshotfinder/MainActivity.kt"
           s = p.read_text()
 
           s = s.replace(
-              "\n}\n\ndependencies {",
-              """
+              "import com.google.mlkit.vision.common.InputImage",
+              "import com.google.mlkit.vision.common.InputImage\nimport com.google.android.gms.tasks.Tasks"
+          )
+
+          replacements = {
+              "latin.process(image).get().text":
+                  "Tasks.await(latin.process(image)).text",
+              "devanagari.process(image).get().text":
+                  "Tasks.await(devanagari.process(image)).text",
+              "labeler.process(image).get().joinToString":
+                  "Tasks.await(labeler.process(image)).joinToString",
+              "faceDetector.process(image).get().size":
+                  "Tasks.await(faceDetector.process(image)).size"
+          }
+
+          for old, new in replacements.items():
+              if old not in s:
+                  raise SystemExit("Expected Kotlin code not found: " + old)
+              s = s.replace(old, new)
+
+          p.write_text(s)
+
+          gradle_file = root / "app/build.gradle.kts"
+          g = gradle_file.read_text()
+
+          if "sourceCompatibility = JavaVersion.VERSION_17" not in g:
+              marker = "\n}\n\ndependencies {"
+              if marker not in g:
+                  raise SystemExit("Cannot locate Android dependencies block")
+              g = g.replace(marker, """
               compileOptions {
                   sourceCompatibility = JavaVersion.VERSION_17
                   targetCompatibility = JavaVersion.VERSION_17
@@ -49,11 +77,8 @@ jobs:
               }
           }
 
-          dependencies {""",
-              1
-          )
-
-          p.write_text(s)
+          dependencies {""", 1)
+              gradle_file.write_text(g)
           PY
 
       - name: Build APK
