@@ -12,6 +12,7 @@ permissions:
 jobs:
   build:
     runs-on: ubuntu-latest
+
     steps:
       - uses: actions/checkout@v4
 
@@ -25,7 +26,35 @@ jobs:
           gradle-version: '8.9'
 
       - name: Extract project
-        run: unzip SmartScreenshotFinder-Android-CloudBuild.zip -d project
+        run: unzip -o SmartScreenshotFinder-Android-CloudBuild.zip -d project
+
+      - name: Fix Java and Kotlin compatibility
+        run: |
+          python3 - <<'PY'
+          from pathlib import Path
+
+          p = Path("project/SmartScreenshotFinder/app/build.gradle.kts")
+          s = p.read_text()
+
+          s = s.replace(
+              "\n}\n\ndependencies {",
+              """
+              compileOptions {
+                  sourceCompatibility = JavaVersion.VERSION_17
+                  targetCompatibility = JavaVersion.VERSION_17
+              }
+
+              kotlinOptions {
+                  jvmTarget = "17"
+              }
+          }
+
+          dependencies {""",
+              1
+          )
+
+          p.write_text(s)
+          PY
 
       - name: Build APK
         working-directory: project/SmartScreenshotFinder
@@ -35,3 +64,4 @@ jobs:
         with:
           name: SmartScreenshotFinder-debug-apk
           path: project/SmartScreenshotFinder/app/build/outputs/apk/debug/app-debug.apk
+          
